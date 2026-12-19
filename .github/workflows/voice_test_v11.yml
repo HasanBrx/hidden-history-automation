@@ -1,0 +1,21 @@
+name: Rome V1.1 voice comparison
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  voice-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Edge TTS test library
+        run: python -m pip install edge-tts
+      - name: Generate two private voice samples
+        run: python voice_test.py
+      - name: Upload samples for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: rome-v11-voice-comparison
+          path: output/*.mp3
+          retention-days: 7
