@@ -1,0 +1,61 @@
+name: YouTube private upload test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upload-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          python -m pip install --quiet google-api-python-client google-auth google-auth-httplib2
+      - name: Generate a 5-second test video
+        run: |
+          ffmpeg -y -loglevel error -f lavfi -i 'color=c=0x13243a:s=540x960:r=24' -f lavfi -i 'anullsrc=r=44100:cl=stereo' -t 5 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test.mp4
+      - name: Upload privately to YouTube
+        env:
+          YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          from google.oauth2.credentials import Credentials
+          from google.auth.transport.requests import Request
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+          token = os.environ.get('YOUTUBE_TOKEN_JSON')
+          if not token:
+              sys.exit('Missing YOUTUBE_TOKEN_JSON repository secret')
+          creds = Credentials.from_authorized_user_info(json.loads(token))
+          if not creds.valid and creds.refresh_token:
+              creds.refresh(Request())
+          if not creds.valid:
+              sys.exit('OAuth token expired. Reauthorize locally.')
+          api = build('youtube', 'v3', credentials=creds, cache_discovery=False)
+          request = api.videos().insert(
+              part='snippet,status',
+              body={
+                  'snippet': {
+                      'title': 'History Chronicle X - Private Upload Test',
+                      'description': 'Private technical upload test. Not a published history video.',
+                      'categoryId': '27',
+                      'defaultLanguage': 'en'
+                  },
+                  'status': {
+                      'privacyStatus': 'private',
+                      'selfDeclaredMadeForKids': False
+                  }
+              },
+              media_body=MediaFileUpload('test.mp4', mimetype='video/mp4', resumable=True)
+          )
+          result = None
+          while result is None:
+              progress, result = request.next_chunk()
+              if progress:
+                  print('Upload progress:', round(progress.progress() * 100), '%')
+          print('Private upload completed. Video ID:', result['id'])
+          print('Verify in YouTube Studio > Content. Do not publish this test.')
+          PY
