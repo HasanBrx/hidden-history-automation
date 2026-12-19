@@ -1,0 +1,21 @@
+name: Hidden History preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install free local tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+      - name: Build Turkish and English sample videos
+        run: bash build.sh
+      - name: Download previews
+        uses: actions/upload-artifact@v4
+        with:
+          name: hidden-history-test-videos
+          path: output/*.mp4
+          retention-days: 7
